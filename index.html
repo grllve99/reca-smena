@@ -186,7 +186,7 @@
     border-color: var(--success);
   }
   .task input[type="checkbox"]:checked::before {
-    content: "✓";
+    content: "\2713";
     color: #fff;
     font-size: 14px;
     font-weight: 800;
@@ -343,12 +343,12 @@
 <div class="header">
   <div class="header-top">
     <div class="logo">RECA <span>СМЕНА</span></div>
-    <button class="settings-btn" onclick="openSettings()">⚙️ Telegram</button>
+    <button class="settings-btn" id="btn-open-settings">⚙️ Telegram</button>
   </div>
   <div class="tabs">
-    <button class="tab active" id="tab-open" onclick="switchTab('open')">☀️ Открытие</button>
-    <button class="tab" id="tab-close" onclick="switchTab('close')">🌙 Закрытие</button>
-    <button class="tab" id="tab-rep" onclick="switchTab('rep')">🎸 После репы</button>
+    <button class="tab active" id="tab-open" data-tab="open">☀️ Открытие</button>
+    <button class="tab" id="tab-close" data-tab="close">🌙 Закрытие</button>
+    <button class="tab" id="tab-rep" data-tab="rep">🎸 После репы</button>
   </div>
   <div class="progress-wrap">
     <div class="progress-info">
@@ -364,7 +364,7 @@
 <div class="container">
   <div class="admin-bar">
     <label for="admin-name">Админ:</label>
-    <input type="text" id="admin-name" placeholder="Введите имя (например, Таня)" oninput="saveMeta()">
+    <input type="text" id="admin-name" placeholder="Введите имя (например, Таня)">
   </div>
 
   <div id="day-alert"></div>
@@ -372,14 +372,14 @@
 
   <div class="section">
     <div class="section-title">📝 Комментарий / заметки по смене</div>
-    <textarea class="comment-box" id="shift-comment" placeholder="Например: кончилась бумага в туалете, сломался замок в 3 зале..." oninput="saveMeta()"></textarea>
+    <textarea class="comment-box" id="shift-comment" placeholder="Например: кончилась бумага в туалете, сломался замок в 3 зале..."></textarea>
   </div>
 </div>
 
 <div class="footer-actions">
   <div class="footer-inner">
-    <button class="btn-secondary" onclick="resetChecklist()">Сбросить</button>
-    <button class="btn-primary" onclick="sendReport()">Отправить отчёт</button>
+    <button class="btn-secondary" id="btn-reset">Сбросить</button>
+    <button class="btn-primary" id="btn-send">Отправить отчёт</button>
   </div>
 </div>
 
@@ -392,8 +392,8 @@
     <label>Ваш Chat ID (или ID группы)</label>
     <input type="text" id="tg-chat" placeholder="Например: 123456789 или -100123456789">
     <div class="modal-actions">
-      <button class="btn-secondary" onclick="closeSettings()">Отмена</button>
-      <button class="btn-primary" onclick="saveSettings()">Сохранить</button>
+      <button class="btn-secondary" id="btn-close-settings">Отмена</button>
+      <button class="btn-primary" id="btn-save-settings">Сохранить</button>
     </div>
   </div>
 </div>
@@ -464,7 +464,7 @@ const CHECKLISTS = {
     reportTitle: "🎸 ПАМЯТКА ПОСЛЕ РЕПЕТИЦИИ",
     sections: [
       {
-        title: "1. Приемка зала (сразу после выхода группы)",
+        title: "1. Приемка зала (сразу после выхода группы/после занятия)",
         items: [
           { short: "Ударная установка", full: "Ударная установка: проверить целостность пластиков и тарелок, наличие зажимов на стойках." },
           { short: "Порядок и провода", full: "Порядок и провода: вернуть микрофоны на стойки, аккуратно сложить провода из-под ног, расставить стулья по местам." },
@@ -474,7 +474,7 @@ const CHECKLISTS = {
         ]
       },
       {
-        title: "2. Контроль общих зон (в течение дня)",
+        title: "2. Контроль общих зон (проверять в течение дня)",
         items: [
           { short: "Входная группа и гардероб", full: "Входная группа и гардероб: равномерно распределять верхнюю одежду по вешалкам, ровно расставлять уличную обувь, убирать лишние тапки, протирать лестницу и пылесосить коврик при загрязнении." },
           { short: "Чилл-зона и кухня", full: "Чилл-зона и кухня: мыть посуду, протереть столы, кофемашину." },
@@ -502,73 +502,81 @@ if (todayDay === 1 || todayDay === 5) {
   });
 }
 
-let currentTab = 'open';
-let state = JSON.parse(localStorage.getItem('reca_state_v2') || '{}');
-
-function init() {
-  document.getElementById('admin-name').value = state.adminName || '';
-  document.getElementById('shift-comment').value = state.comment || '';
-  render();
+let currentTab = "open";
+let state = {};
+try {
+  state = JSON.parse(localStorage.getItem("reca_state_v4") || "{}");
+} catch (e) {
+  state = {};
 }
 
 function saveState() {
-  localStorage.setItem('reca_state_v2', JSON.stringify(state));
+  try {
+    localStorage.setItem("reca_state_v4", JSON.stringify(state));
+  } catch (e) {}
 }
 
-function saveMeta() {
-  state.adminName = document.getElementById('admin-name').value;
-  state.comment = document.getElementById('shift-comment').value;
-  saveState();
-}
-
-function switchTab(tab) {
-  currentTab = tab;
-  document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
-  document.getElementById('tab-' + tab).classList.add('active');
-  render();
-}
-
-function toggleTask(sIdx, iIdx) {
-  if (!state[currentTab]) state[currentTab] = {};
-  const key = `${sIdx}_${iIdx}`;
-  state[currentTab][key] = !state[currentTab][key];
-  saveState();
-  render();
+function showToast(text) {
+  const t = document.getElementById("toast");
+  t.textContent = text;
+  t.classList.add("show");
+  setTimeout(function() { t.classList.remove("show"); }, 2500);
 }
 
 function render() {
-  const container = document.getElementById('checklist-container');
-  const alertDiv = document.getElementById('day-alert');
-  container.innerHTML = '';
-  alertDiv.innerHTML = '';
+  const container = document.getElementById("checklist-container");
+  const alertDiv = document.getElementById("day-alert");
+  container.innerHTML = "";
+  alertDiv.innerHTML = "";
 
-  if (currentTab === 'close' && (todayDay === 1 || todayDay === 4 || todayDay === 5)) {
+  if (currentTab === "close" && (todayDay === 1 || todayDay === 4 || todayDay === 5)) {
     const msg = todayDay === 4
-      ? "⚠️ Сегодня четверг: не забудьте про стирку тапок/полотенец и уборку холодильника!"
-      : "⚠️ Сегодня плановый день: нужно провести обслуживание кофемашины!";
-    alertDiv.innerHTML = `<div class="alert-box">${msg}</div>`;
+      ? "⚠️ Сегодня четверг: стирка тапок и полотенец, уборка холодильника!"
+      : "⚠️ Сегодня плановый день: обслуживание кофемашины!";
+    const box = document.createElement("div");
+    box.className = "alert-box";
+    box.textContent = msg;
+    alertDiv.appendChild(box);
   }
 
   let total = 0;
   let doneCount = 0;
   const tabState = state[currentTab] || {};
 
-  CHECKLISTS[currentTab].sections.forEach((sec, sIdx) => {
-    const secEl = document.createElement('div');
-    secEl.className = 'section';
-    secEl.innerHTML = `<div class="section-title">${sec.title}</div>`;
+  CHECKLISTS[currentTab].sections.forEach(function(sec, sIdx) {
+    const secEl = document.createElement("div");
+    secEl.className = "section";
 
-    sec.items.forEach((item, iIdx) => {
+    const titleEl = document.createElement("div");
+    titleEl.className = "section-title";
+    titleEl.textContent = sec.title;
+    secEl.appendChild(titleEl);
+
+    sec.items.forEach(function(item, iIdx) {
       total++;
-      const isChecked = !!tabState[`${sIdx}_${iIdx}`];
+      const key = sIdx + "_" + iIdx;
+      const isChecked = Boolean(tabState[key]);
       if (isChecked) doneCount++;
 
-      const label = document.createElement('label');
-      label.className = 'task' + (isChecked ? ' done' : '');
-      label.innerHTML = `
-        <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleTask(${sIdx}, ${iIdx})">
-        <span class="task-text">${item.full}</span>
-      `;
+      const label = document.createElement("label");
+      label.className = "task" + (isChecked ? " done" : "");
+
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = isChecked;
+      cb.addEventListener("change", function() {
+        if (!state[currentTab]) state[currentTab] = {};
+        state[currentTab][key] = cb.checked;
+        saveState();
+        render();
+      });
+
+      const span = document.createElement("span");
+      span.className = "task-text";
+      span.textContent = item.full;
+
+      label.appendChild(cb);
+      label.appendChild(span);
       secEl.appendChild(label);
     });
 
@@ -576,107 +584,124 @@ function render() {
   });
 
   const percent = total ? Math.round((doneCount / total) * 100) : 0;
-  document.getElementById('progress-label').textContent = `Выполнено: ${doneCount} из ${total}`;
-  document.getElementById('progress-percent').textContent = `${percent}%`;
-  document.getElementById('progress-fill').style.width = `${percent}%`;
-}
-
-function resetChecklist() {
-  if (!confirm('Сбросить все галочки и комментарий в текущей вкладке?')) return;
-  state[currentTab] = {};
-  state.comment = '';
-  document.getElementById('shift-comment').value = '';
-  saveState();
-  render();
-  showToast('Чек-лист сброшен');
+  document.getElementById("progress-label").textContent = "Выполнено: " + doneCount + " из " + total;
+  document.getElementById("progress-percent").textContent = percent + "%";
+  document.getElementById("progress-fill").style.width = percent + "%";
 }
 
 function buildReportText() {
   const now = new Date();
-  const timeStr = now.toLocaleDateString('ru-RU') + ' ' + now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-  const admin = (document.getElementById('admin-name').value || '').trim() || 'Не указан';
-  const comment = (document.getElementById('shift-comment').value || '').trim();
+  const timeStr = now.toLocaleDateString("ru-RU") + " " + now.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  const admin = (document.getElementById("admin-name").value || "").trim() || "Не указан";
+  const comment = (document.getElementById("shift-comment").value || "").trim();
   const tabState = state[currentTab] || {};
 
-  let lines = [
-    `${CHECKLISTS[currentTab].reportTitle} (${timeStr})`,
-    `👤 Админ: ${admin}`,
-    ``
+  const lines = [
+    CHECKLISTS[currentTab].reportTitle + " (" + timeStr + ")",
+    "👤 Админ: " + admin,
+    ""
   ];
 
-  CHECKLISTS[currentTab].sections.forEach((sec, sIdx) => {
-    lines.push(`<b>${sec.title}</b>`);
-    sec.items.forEach((item, iIdx) => {
-      const isChecked = !!tabState[`${sIdx}_${iIdx}`];
-      const icon = isChecked ? '✅' : '❌';
-      const status = isChecked ? 'сделано' : 'НЕ СДЕЛАНО';
-      lines.push(`${icon} ${item.short} — ${status}`);
+  CHECKLISTS[currentTab].sections.forEach(function(sec, sIdx) {
+    lines.push("<b>" + sec.title + "</b>");
+    sec.items.forEach(function(item, iIdx) {
+      const isChecked = Boolean(tabState[sIdx + "_" + iIdx]);
+      const icon = isChecked ? "✅" : "❌";
+      const status = isChecked ? "сделано" : "НЕ СДЕЛАНО";
+      lines.push(icon + " " + item.short + " — " + status);
     });
-    lines.push('');
+    lines.push("");
   });
 
-  lines.push(`💬 <b>Комментарий:</b> ${comment ? comment : 'без замечаний'}`);
-  return lines.join('
-');
+  lines.push("💬 <b>Комментарий:</b> " + (comment ? comment : "без замечаний"));
+  return lines.join("\n");
 }
 
-async function sendReport() {
-  const token = localStorage.getItem('reca_tg_token') || '';
-  const chatId = localStorage.getItem('reca_tg_chat') || '';
+document.querySelectorAll(".tab").forEach(function(btn) {
+  btn.addEventListener("click", function() {
+    currentTab = btn.getAttribute("data-tab");
+    document.querySelectorAll(".tab").forEach(function(el) { el.classList.remove("active"); });
+    btn.classList.add("active");
+    render();
+  });
+});
+
+document.getElementById("admin-name").addEventListener("input", function(e) {
+  state.adminName = e.target.value;
+  saveState();
+});
+
+document.getElementById("shift-comment").addEventListener("input", function(e) {
+  state.comment = e.target.value;
+  saveState();
+});
+
+document.getElementById("btn-reset").addEventListener("click", function() {
+  if (!confirm("Сбросить все галочки и комментарий в текущей вкладке?")) return;
+  state[currentTab] = {};
+  state.comment = "";
+  document.getElementById("shift-comment").value = "";
+  saveState();
+  render();
+  showToast("Чек-лист сброшен");
+});
+
+document.getElementById("btn-send").addEventListener("click", async function() {
+  const token = localStorage.getItem("reca_tg_token") || "";
+  const chatId = localStorage.getItem("reca_tg_chat") || "";
   const reportHtml = buildReportText();
 
   if (token && chatId) {
     try {
-      const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           chat_id: chatId,
           text: reportHtml,
-          parse_mode: 'HTML'
+          parse_mode: "HTML"
         })
       });
       const data = await res.json();
       if (data.ok) {
-        showToast('✅ Отчёт отправлен в Telegram!');
+        showToast("✅ Отчёт отправлен в Telegram!");
       } else {
-        alert('Ошибка Telegram: ' + data.description);
+        alert("Ошибка Telegram: " + data.description);
       }
     } catch (e) {
-      alert('Ошибка сети при отправке в Telegram.');
+      alert("Ошибка сети при отправке в Telegram.");
     }
   } else {
-    const plainText = reportHtml.replace(/<\/?b>/g, '');
-    await navigator.clipboard.writeText(plainText);
-    showToast('📋 Отчёт скопирован (настройте бота в ⚙️)');
+    const plainText = reportHtml.replace(/<\/?b>/g, "");
+    try {
+      await navigator.clipboard.writeText(plainText);
+      showToast("📋 Отчёт скопирован (настройте бота в ⚙️)");
+    } catch (e) {
+      alert("Отчёт сформирован:\n\n" + plainText);
+    }
   }
-}
+});
 
-function openSettings() {
-  document.getElementById('tg-token').value = localStorage.getItem('reca_tg_token') || '';
-  document.getElementById('tg-chat').value = localStorage.getItem('reca_tg_chat') || '';
-  document.getElementById('settings-modal').classList.add('open');
-}
+document.getElementById("btn-open-settings").addEventListener("click", function() {
+  document.getElementById("tg-token").value = localStorage.getItem("reca_tg_token") || "";
+  document.getElementById("tg-chat").value = localStorage.getItem("reca_tg_chat") || "";
+  document.getElementById("settings-modal").classList.add("open");
+});
 
-function closeSettings() {
-  document.getElementById('settings-modal').classList.remove('open');
-}
+document.getElementById("btn-close-settings").addEventListener("click", function() {
+  document.getElementById("settings-modal").classList.remove("open");
+});
 
-function saveSettings() {
-  localStorage.setItem('reca_tg_token', document.getElementById('tg-token').value.trim());
-  localStorage.setItem('reca_tg_chat', document.getElementById('tg-chat').value.trim());
-  closeSettings();
-  showToast('Настройки сохранены');
-}
+document.getElementById("btn-save-settings").addEventListener("click", function() {
+  localStorage.setItem("reca_tg_token", document.getElementById("tg-token").value.trim());
+  localStorage.setItem("reca_tg_chat", document.getElementById("tg-chat").value.trim());
+  document.getElementById("settings-modal").classList.remove("open");
+  showToast("Настройки сохранены");
+});
 
-function showToast(text) {
-  const t = document.getElementById('toast');
-  t.textContent = text;
-  t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 2500);
-}
-
-init();
+document.getElementById("admin-name").value = state.adminName || "";
+document.getElementById("shift-comment").value = state.comment || "";
+render();
 </script>
 </body>
 </html>
